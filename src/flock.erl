@@ -38,10 +38,13 @@ demo() ->
     init:stop().
 
 chaos() ->
-    Bs = boids(),
-    Victim = lists:nth(rand:uniform(length(Bs)), Bs),
-    io:format("killing boid ~p...~n", [Victim]),
-    exit(Victim, kill).
+    case boids() of
+        [] -> ok;
+        Bs ->
+            Victim = lists:nth(rand:uniform(length(Bs)), Bs),
+            io:format("killing boid ~p...~n", [Victim]),
+            exit(Victim, kill)
+    end.
 
 %%--------------------------------------------------------------------
 loop(0, _) -> ok;
@@ -55,10 +58,16 @@ loop(K, Draw) ->
     loop(K - 1, Draw).
 
 boids() ->
-    [Pid || {_, Pid, _, _} <- supervisor:which_children(boid_sup)].
+    [Pid || {_, Pid, _, _} <- supervisor:which_children(boid_sup), is_pid(Pid)].
 
 snapshot() ->
-    [gen_server:call(Pid, get_state) || Pid <- boids()].
+    lists:filtermap(
+      fun(Pid) ->
+              try {true, gen_server:call(Pid, get_state)}
+              catch exit:{noproc, _} -> false;
+                    exit:{killed, _} -> false
+              end
+      end, boids()).
 
 %%--------------------------------------------------------------------
 draw(Snapshot) ->
